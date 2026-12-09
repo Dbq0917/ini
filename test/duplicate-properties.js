@@ -10,8 +10,21 @@ const data = fs.readFileSync(fixture, 'utf8')
 tap.cleanSnapshot = s => s.replace(/\r\n/g, '\n')
 
 test('decode with duplicate properties', function (t) {
-  const d = i.decode(data)
-  t.matchSnapshot(d)
+  let error
+  try {
+    i.decode(data, { source: fixture })
+  } catch (err) {
+    error = err
+  }
+  t.type(error, i.DuplicateKeyError)
+  t.equal(error.code, 'DUPLICATE_KEY')
+  t.equal(error.source, fixture)
+  t.equal(error.key, 'brr')
+  t.same(error.lines, [6, 7, 8, 9])
+  t.equal(error.firstLine, 6)
+  t.equal(error.line, 7)
+  t.match(error.message, /brr/)
+  t.match(error.message, /6, 7, 8, and 9/)
   t.end()
 })
 

@@ -9,13 +9,13 @@ const data = fs.readFileSync(fixture, 'utf8')
 tap.cleanSnapshot = s => s.replace(/\r\n/g, '\n')
 
 test('decode from file', function (t) {
-  const d = i.decode(data)
+  const d = i.decode(data, { duplicateKeys: 'last' })
   t.matchSnapshot(d)
   t.end()
 })
 
 test('encode from data', function (t) {
-  const d = i.decode(data)
+  const d = i.decode(data, { duplicateKeys: 'last' })
   const e = i.encode(d)
   t.matchSnapshot(e)
   t.end()
@@ -62,7 +62,7 @@ test('encode with platform=win32', function (t) {
 })
 
 test('encode with align', function (t) {
-  const d = i.decode(data)
+  const d = i.decode(data, { duplicateKeys: 'last' })
   const e = i.encode(d, { align: true })
 
   t.matchSnapshot(e)
@@ -70,7 +70,7 @@ test('encode with align', function (t) {
 })
 
 test('encode with sort', function (t) {
-  const d = i.decode(data)
+  const d = i.decode(data, { duplicateKeys: 'last' })
   const e = i.encode(d, { sort: true })
 
   t.matchSnapshot(e)
@@ -78,7 +78,7 @@ test('encode with sort', function (t) {
 })
 
 test('encode with align and sort', function (t) {
-  const d = i.decode(data)
+  const d = i.decode(data, { duplicateKeys: 'last' })
   const e = i.encode(d, { align: true, sort: true })
 
   t.matchSnapshot(e)

@@ -90,6 +90,68 @@ Attempts to turn the given INI string into a nested data object.
 const object = parse(`<INI Text>`) 
 ```
 
+#### Duplicate keys
+
+Repeating the same key inside one section is an error. Parsing stops with a
+`DuplicateKeyError` that names the source and every line where the key occurs:
+
+```js
+parse(`
+[database]
+host = db-old
+host = db-new
+`, { source: 'production.ini' })
+// DuplicateKeyError: Duplicate key "host" in section "[database]"
+// in "production.ini" at lines 3 and 4
+```
+
+Pass `source` (or `file`) when the text came from a file. The error exposes
+`source`, `key`, `section`, `firstLine`, `line`, `lines`, and `occurrences`; for
+several duplicate keys it also exposes `duplicates`, one entry per key.
+
+`bracketedArray` is unchanged: repeated `key[]` entries make an array and are
+not reported as duplicate keys.
+
+To resolve a duplicate, select one occurrence explicitly:
+
+```js
+parse(text, { duplicateKeys: 'first' }) // keep the first value
+parse(text, { duplicateKeys: 'last' })  // keep the last value
+parse(text, { duplicateKeys: 1 })       // keep occurrence index 1
+parse(text, { duplicateKeys: { line: 4 } })
+```
+
+For per-key decisions use a callback. Return `'first'`, `'last'`, an
+occurrence index, or `{ line }`:
+
+```js
+parse(text, {
+  source: 'production.ini',
+  onDuplicateKey: ({ key, section, lines }) => lines.length > 2 ? 'first' : 'last',
+})
+```
+
+Keys are **case-sensitive by default**, so `Host` and `host` are two distinct
+keys. Set `caseSensitiveKeys: false` (or `caseInsensitive: true`) to treat them
+as the same key; the selected occurrence's spelling is used in the result.
+
+Without a selection, duplicate keys throw. Existing input without duplicate
+keys parses exactly as before. `bracketedArray: false` keeps its historical
+duplicate-as-array behavior unless a duplicate policy is passed explicitly.
+
+For batch checks without throwing:
+
+```js
+const result = checkDuplicateKeys(text, { source: 'app.ini' })
+// { valid, duplicates, issues, source, error }
+
+const duplicates = findDuplicateKeys(text, { source: 'app.ini' })
+assertNoDuplicateKeys(text, { source: 'app.ini' })
+```
+
+The scan is linear in the number of lines and keeps no global cross-file
+state, so each file can be checked independently.
+
 ### Stringify
 
 Encodes the given data object as an INI formatted string.
