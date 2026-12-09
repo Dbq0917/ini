@@ -178,3 +178,108 @@ Or reverse the process with:
 ```js
 unsafe(`\\"safe string\\"`) // -> "safe string"
 ```
+
+## Strict validation and environment comparison
+
+The historical `parse`/`decode` API is intentionally lenient: malformed lines
+are skipped, unknown keys are ignored, and values are loosely coerced. That is
+still fully supported and unchanged. For configuration that has to be
+identical across machines, this package additionally ships a strict,
+line-aware layer that keeps the same decoded data shape but never swallows a
+problem silently.
+
+### `parseStrict(text, options)`
+
+Returns `{ data, entries, issues, lines, raw, sections }`. Every tolerance the
+lenient parser applies (a bare key, a duplicate key/section, a malformed line,
+an invalid quoted value, a `__proto__` attempt) becomes an issue carrying the
+1-based line number instead of disappearing. `data` is byte-for-byte the same
+shape `parse(text)` would produce, so existing files keep working.
+
+```js
+const { parseStrict } = require('ini')
+
+const parsed = parseStrict(text, { source: 'web-prod-01' })
+for (const issue of parsed.issues) {
+  console.log(issue.location()) // web-prod-01 line 7: db.host: ...
+}
+```
+
+Options:
+
+- `source`: label (machine/file name) attached to every issue.
+- `bareKeys`: `'warn'` (default), `'error'`, or `'allow'` for keys without `=`.
+- `bracketedArray`: same meaning as in `decode`.
+
+### `validate(text, schema, options)` / `assertValid(...)`
+
+Parses and checks the document against a schema that pins down required keys,
+types and allowed values. A bare string such as `{ port: 'integer' }` is a
+shorthand for `{ port: { type: 'integer' } }`.
+
+```js
+const schema = {
+  allowUnknown: false,
+  properties: {
+    port: { type: 'integer', min: 1, max: 65535, required: true },
+    enabled: { type: 'boolean', required: true },
+    mode: { enum: ['dev', 'staging', 'prod'] },
+    label: { type: 'string', minLength: 2, maxLength: 16, default: 'svc' },
+    hosts: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 3 },
+    db: {
+      type: 'object',
+      properties: {
+        host: { type: 'string', required: true, pattern: '^[a-z]' },
+      },
+    },
+  },
+}
+
+const result = ini.validate(text, schema, { source: 'web-prod-01' })
+if (!result.valid) {
+  for (const issue of result.issues) {
+    console.error(issue.location()) // machine, line, key and reason
+  }
+}
+
+// Or throw an Aggregate-style ConfigValidationError with every problem:
+ini.assertValid(text, schema)
+```
+
+Supported constraints: `type` (`string`, `number`, `integer`, `boolean`,
+`null`, `array`, `object`), `required`, `default`, `min`/`max`,
+`minLength`/`maxLength`, `pattern`, `enum`, and `minItems`/`maxItems` with
+array `items`. Unknown keys are reported unless `allowUnknown: true` is set.
+Every issue reports the exact line number.
+
+### `compareEnvironments(documents, schema?, options?)`
+
+Takes a map of environment name to INI text and reports **every** divergence:
+different values, a key missing on some machines, plus any per-environment
+parse or schema issues. Each mismatch names the key, every environment, the
+line number on each machine and the value found there.
+
+```js
+const result = ini.compareEnvironments({
+  'web-prod-01': text1,
+  'web-prod-02': text2,
+  'web-prod-03': text3,
+}, schema)
+
+if (!result.valid) {
+  console.error(ini.formatReport(result))
+}
+
+// Throw if even one key differs:
+ini.assertConsistent({ 'web-prod-01': text1, 'web-prod-02': text2 })
+```
+
+### Command line
+
+The same checks are available as `ini-strict`, which exits non-zero on any
+problem so it can gate deployments:
+
+```sh
+ini-strict validate --schema schema.js web1.ini web2.ini
+ini-strict diff --schema schema.js web1=./web1.ini web2=./web2.ini web3=./web3.ini
+```
